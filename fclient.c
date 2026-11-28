@@ -1,11 +1,11 @@
-#include <stdio.h>        // printf, fgets
-#include <stdlib.h>       // atoi, exit
-#include <string.h>       // strlen, strcmp
-#include <strings.h>      // bzero
-#include <unistd.h>       // read, write, close, sleep
-#include <sys/socket.h>   // socket, connect
-#include <netinet/in.h>   // sockaddr_in, htons
-#include <arpa/inet.h>    // inet_addr
+#include <stdio.h>       
+#include <stdlib.h>       
+#include <string.h>     
+#include <strings.h>    
+#include <unistd.h>     
+#include <sys/socket.h>  
+#include <netinet/in.h>  
+#include <arpa/inet.h>   
 #include "locker.h"
 #define DEFAULT_PROTOCOL 0
 #define MAXLINE 100
@@ -136,7 +136,7 @@ void registerLocker(int connfd) {
 void openLocker(int connfd) {
    char buf[BUF_SIZE], msg[BUF_SIZE];
 
-   input("열고 싶은 사물함 번호를 입력하세요: ", buf, sizeof(buf));
+   input("\n열고 싶은 사물함 번호를 입력하세요: ", buf, sizeof(buf));
     while (1) {
       sendMsg(connfd, buf);
       if (isBack(buf)) {
@@ -211,7 +211,7 @@ int readLine(int connfd, char *buf, int size) {
    char c;
 
    // flag = 파일이 읽은 바이트 수
-   while (count = read(connfd, &c, 1) > 0 ) {
+   while ( (count = read(connfd, &c, 1)) > 0 ) {
    if (c == '\0') break;
    // size = buf size or content size or password size
    if (i < size - 1) {
