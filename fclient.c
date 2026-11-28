@@ -1,15 +1,23 @@
-#include <stdio.h>
-#include <string.h>
-#include <unistd.h>
-#include <stdlib.h>
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <netdb.h>
-#include <locker.h>
+#include <stdio.h>        // printf, fgets
+#include <stdlib.h>       // atoi, exit
+#include <string.h>       // strlen, strcmp
+#include <strings.h>      // bzero
+#include <unistd.h>       // read, write, close, sleep
+#include <sys/socket.h>   // socket, connect
+#include <netinet/in.h>   // sockaddr_in, htons
+#include <arpa/inet.h>    // inet_addr
+#include "locker.h"
 #define DEFAULT_PROTOCOL 0
 #define MAXLINE 100
+
+void viewLockers(int fd);
+void registerLocker(int connfd);
+void openLocker(int connfd);
+void input(const char *s, char *buf, int size);
+void recvMsg(int connfd, char* buf);
+void sendMsg(int connfd, char* buf);
+int readLine(int connfd, char *buf, int size);
+int isBack(char *buf);
 
  /* 사물함 클라이언트 프로그램 */
  int main (int argc, char* argv[])
@@ -165,6 +173,22 @@ void openLocker(int connfd) {
    printf("%s", msg);
 }
 
+// 키보드 한 줄 입력
+void input(const char *s, char *buf, int size) {
+   int len;
+   printf("%s", s);
+   fflush(stdout);
+   if (fgets(buf, size, stdin) == NULL) {      /* Ctrl+D */
+      printf("\n입력이 끝나 종료합니다.\n");
+      exit(0);
+   }
+
+   // fgets는 '\n'도 포함함. '\0'으로 바꿈
+   len = strlen(buf);
+   if (len > 0 && buf[len - 1] == '\n'){
+      buf[len - 1] = '\0';      
+   }
+}
 
 // 메세지 읽는 함수
 void recvMsg(int connfd, char* buf) {
@@ -181,8 +205,7 @@ void sendMsg(int connfd, char* buf) {
 }
 
 // 클라이언트로부터 메세지를 읽는 함수, buf에 메세지를 담음
-int readLine(int connfd, char *buf, int size)
-{
+int readLine(int connfd, char *buf, int size) {
    int i = 0;
    int count = 0;
    char c;

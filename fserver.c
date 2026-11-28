@@ -1,17 +1,28 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <fcntl.h>
-#include <signal.h>
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <netdb.h>
-#include <locker.h>
+#include <stdio.h>        
+#include <stdlib.h>       
+#include <string.h>       
+#include <strings.h>      
+#include <unistd.h>       
+#include <fcntl.h>        
+#include <signal.h>       
+#include <sys/socket.h>   
+#include <netinet/in.h>   
+#include <arpa/inet.h>    
+#include <netdb.h>        
+#include "locker.h"
 #define DEFAULT_PROTOCOL 0
 
 void initLockerFile();
 void session(int connfd);
+void showLockers(int connfd, int fd);
+void registerLocker(int connfd, int fd);
+void openLocker(int connfd, int fd);
+int readLine(int connfd, char *buf, int size);
+int readRecord(int fd, int idx, struct locker *record);
+int writeRecord(int fd, int idx, struct locker *record);
+void sendMsg(int connfd, const char *msg);
+int isBack(char *buf);
+
 // 사물함 파일 이름
 char* dbFile = DB_FILE;
 // 파일 헤더(사물함 개수, 패스워드 길이)
@@ -75,8 +86,7 @@ struct header header;
 
 // 기존 파일이면 헤더를 읽고 사물함 개수 읽음
 // 새 파일이면 사물함 개수를 입력 받아 빈 사물함을 파일로 저장
-void initLockerFile(void)
-{
+void initLockerFile(void) {
     int fd, size;
     struct locker *lockers;
 
@@ -117,16 +127,6 @@ void initLockerFile(void)
    free(lockers);
    close(fd);
    printf("서버: 사물함 파일 %s 생성 (사물함 %d개)\n", dbFile, header.numOfLockers);
-};
-
-void printMenu() {
-   printf("\n========== 사물함 관리 시스템 ==========\n");
-   printf("  1. 사물함 보기\n");
-   printf("  2. 사물함 등록\n");
-   printf("  3. 사물함 열기\n");
-   printf("  4. 종료\n");
-   printf("========================================\n");
-   printf("선택: "); 
 };
 
 // 서버의 자식프로세서와 클라이언트 통신
@@ -196,9 +196,9 @@ void registerLocker(int connfd, int fd) {
       idx = atoi(buf);
       
       // 사물함 번호 확인
-      if(idx < 0 || idx > header.numOfLockers) {
+      if(idx < 0 || idx >= header.numOfLockers) {
          char msg[100];
-         snprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (1 ~ %d)\n", header.numOfLockers);
+         snprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (0 ~ %d)\n", header.numOfLockers - 1);
          sendMsg(connfd, msg);
          continue;
       }
@@ -237,7 +237,7 @@ void registerLocker(int connfd, int fd) {
    strcpy(record.password, pw);
    strncpy(record.content, content, CONTENT_LEN - 1);
    record.content[CONTENT_LEN - 1] = '\0';
-
+   writeRecord(fd, idx, &record);
    sendMsg(connfd, ACK);
 }
 
@@ -254,9 +254,9 @@ void openLocker(int connfd, int fd) {
       idx = atoi(buf);
       
       // 사물함 번호 확인
-      if(idx < 0 || idx > header.numOfLockers) {
+      if(idx < 0 || idx >= header.numOfLockers) {
          char msg[100];
-         snprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (1 ~ %d)\n", header.numOfLockers);
+         snprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (0 ~ %d)\n", header.numOfLockers - 1);
          sendMsg(connfd, msg);
          continue;
       }
@@ -284,6 +284,11 @@ void openLocker(int connfd, int fd) {
 
    // 새 내용물로 저장
    if (readLine(connfd, content, sizeof(content)) <= 0 ) return;
+   // 빈 입력(Enter)이면 기존 내용물 유지
+   if (strlen(content) == 0) {
+      sendMsg(connfd, "내용물을 그대로 유지합니다.\n");
+      return;
+   }
    strncpy(record.content, content, CONTENT_LEN - 1);
    record.content[CONTENT_LEN - 1] = '\0';
    writeRecord(fd, idx, &record);
@@ -291,8 +296,7 @@ void openLocker(int connfd, int fd) {
 }
 
 // 클라이언트로부터 메세지를 읽는 함수, buf에 메세지를 담음
-int readLine(int connfd, char *buf, int size)
-{
+int readLine(int connfd, char *buf, int size) {
    int i = 0;
    int count = 0;
    char c;
@@ -312,13 +316,13 @@ int readLine(int connfd, char *buf, int size)
 
 // 파일에서 idx 사물함 열기
 int readRecord(int fd, int idx, struct locker *record) {
-   lseek(fd, recordPos(idx), SEEK_SET);
+   lseek(fd, sizeof(struct header) + idx * sizeof(struct locker), SEEK_SET);
    // read로 파일에서 사물함 크기만큼 정상적으로 읽어왔다면 1 리턴, or 0 리턴
    return read(fd, (char *) record, sizeof(struct locker)) == sizeof(struct locker);
 }
 
 int writeRecord(int fd, int idx, struct locker *record) {
-   lseek(fd, recordPos(idx), SEEK_SET);
+   lseek(fd, sizeof(struct header) + idx * sizeof(struct locker), SEEK_SET);
    // write로 파일에서 사물함 크기만큼 정상적으로 작성했다면 1 리턴, or 0 리턴
    return write(fd, (char *) record, sizeof(struct locker)) == sizeof(struct locker);
 }
