@@ -72,7 +72,7 @@ struct header header;
      
      haddrp = inet_ntoa(clientaddr.sin_addr);
      printf("서버: %s (%s) %d에 연결됨\n",
-             hp ? hp->h_name : haddrp, haddrp, clientaddr.sin_port);
+             hp->h_name, haddrp, clientaddr.sin_port);
 
       if (fork ( ) == 0) {
          // 클라이언트 처리
