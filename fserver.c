@@ -1,0 +1,324 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <locker.h>
+#define DEFAULT_PROTOCOL 0
+
+void initLockerFile();
+void session(int connfd);
+// 사물함 파일 이름
+char* dbFile = DB_FILE;
+// 파일 헤더(사물함 개수, 패스워드 길이)
+struct header header;
+
+ /* 파일 서버 프로그램 */
+ int main (int argc, char* argv[])
+ {
+   int listenfd, connfd, port, clientlen;
+   FILE *fp;
+   struct sockaddr_in serveraddr, clientaddr;
+   struct hostent *hp;
+   char *haddrp;
+
+   // fork()로 생성되는 자식 프로세스 종료를 자동으로 처리함
+   signal(SIGCHLD, SIG_IGN);
+
+   if (argc < 2 || argc > 3) {
+      fprintf(stderr, "사용법: %s <port> <> or <file name>\n", argv[0]);
+      exit(0);
+   }
+   port = atoi(argv[1]);
+
+   if(argc == 3) {
+      dbFile = argv[2];
+   }
+
+   initLockerFile();
+
+   listenfd = socket(AF_INET, SOCK_STREAM, DEFAULT_PROTOCOL);
+
+   bzero((char *) &serveraddr, sizeof(serveraddr));
+   serveraddr.sin_family = AF_INET;
+   serveraddr.sin_addr.s_addr = htonl(INADDR_ANY);
+   serveraddr.sin_port = htons((unsigned short)port);
+
+   bind(listenfd, &serveraddr, sizeof(serveraddr));
+   listen(listenfd, 5);
+
+   while (1) {
+      clientlen = sizeof(clientaddr);
+      connfd = accept(listenfd, &clientaddr, &clientlen); 
+
+      /* 클라이언트의 도메인 이름과 IP 주소 결정 */
+     hp = gethostbyaddr((char *)&clientaddr.sin_addr.s_addr,
+                                 sizeof(clientaddr.sin_addr.s_addr), AF_INET);
+     
+     haddrp = inet_ntoa(clientaddr.sin_addr);
+     printf("서버: %s (%s) %d에 연결됨\n",
+             hp->h_name, haddrp, clientaddr.sin_port);
+
+      if (fork ( ) == 0) {
+         // 클라이언트 처리
+         session(connfd);
+         // 자식프로세스, 클라이언트 처리 후 종료
+         close(connfd);
+         exit (0);
+      } else close(connfd); // 다음 연결 대기
+   }  // while
+ }  // main
+
+// 기존 파일이면 헤더를 읽고 사물함 개수 읽음
+// 새 파일이면 사물함 개수를 입력 받아 빈 사물함을 파일로 저장
+void initLockerFile(void)
+{
+    int fd, size;
+    struct locker *lockers;
+
+    if ((fd = open(dbFile, O_RDWR | O_CREAT, 0600)) == -1) {
+      perror(dbFile);
+      exit(1);
+   }
+
+    // 헤더를 읽을 수 있으면 기존 파일 
+    if (read(fd, (char *) &header, sizeof(header)) == sizeof(header)) {
+      if (header.numOfLockers < 1 || header.numOfLockers > MAX_LOCKERS) {
+         fprintf(stderr, "%s: 사물함 파일 형식이 올바르지 않습니다.\n", dbFile);
+         exit(1);
+      }
+      printf("기존 사물함 파일 %s 사용 (사물함 %d개)\n", dbFile, header.numOfLockers);
+      close(fd);
+      return;
+    }
+
+    // 새 파일 : 사물함 개수 입력
+    while (1) {
+        printf("사물함 개수 입력 (1 ~ %d): ", MAX_LOCKERS);
+        scanf("%d", &header.numOfLockers);
+        if (header.numOfLockers >= 1 && header.numOfLockers <= MAX_LOCKERS) break;
+        printf("1~%d 사이로 입력하세요.\n", MAX_LOCKERS);
+    }
+
+    // 입력받은 개수만큼 동적 할당 
+    lockers = (struct locker *) calloc(header.numOfLockers, sizeof(struct locker));
+    for (int i = 0; i < header.numOfLockers; i++)
+        lockers[i].id = i;
+
+   // 초기화 사물함 파일에 기록
+   lseek(fd, 0, SEEK_SET);
+   write(fd, (char *) &header, sizeof(header));
+   write(fd, (char *) lockers, header.numOfLockers * sizeof(struct locker));
+   
+   free(lockers);
+   close(fd);
+   printf("서버: 사물함 파일 %s 생성 (사물함 %d개)\n", dbFile, header.numOfLockers);
+};
+
+void printMenu() {
+   printf("\n========== 사물함 관리 시스템 ==========\n");
+   printf("  1. 사물함 보기\n");
+   printf("  2. 사물함 등록\n");
+   printf("  3. 사물함 열기\n");
+   printf("  4. 종료\n");
+   printf("========================================\n");
+   printf("선택: "); 
+};
+
+// 서버의 자식프로세서와 클라이언트 통신
+void session(int connfd) {
+   int fd;
+   char buf[BUF_SIZE];
+   
+   // 생성된 파일 열기
+   if((fd = open(dbFile, O_RDWR)) == -1) {
+      perror(dbFile);
+      return;
+   }
+
+   // 클라이언트가 메뉴 코드를 보내면 그에 맞게 처리
+   while (readLine(connfd, buf, sizeof(buf))) {
+      switch (atoi(buf)) {
+      case MENU_VIEW:     showLockers(connfd, fd);    break;
+      case MENU_REGISTER: registerLocker(connfd, fd); break;
+      case MENU_OPEN:     openLocker(connfd, fd);     break;
+      case MENU_EXIT:     close(fd);                  return;
+      default:            break;  
+      }
+   }
+   close(fd);
+   return;
+};
+
+
+
+// MENU_VIEW: 1 , 사물함 현황 보여줌
+void showLockers(int connfd, int fd) {
+   struct locker record;
+
+   char list[BUF_SIZE], line[100];
+   
+   // 읽기 잠금 필요
+
+   // 클라이언트에 보낼 메세지를 list에 모아서 한번에 전송
+   strcpy(list, "\n---------- 사물함 현황 ----------\n");
+   for (int i = 0; i < header.numOfLockers; i++) {
+   // 파일에서 사물함 idx별로 읽음
+   readRecord(fd, i, &record);
+   if(record.status == 0) {
+      sprintf(line, sizeof(line), "[%3d번] 비어 있음\n", record.id); 
+   } else {
+      sprintf(line, sizeof(line), "[%3d번] 사용 중\n", record.id); 
+   }
+   strcat(list, line);
+   }
+   strcat(list, "---------------------------------\n");
+
+   // 클라이언트에 전송
+   sendMsg(connfd, list);
+}
+
+void registerLocker(int connfd, int fd) {
+   int idx;
+   struct locker record;
+   char buf[BUF_SIZE], password[BUF_SIZE], content[BUF_SIZE];
+
+   // 잠금 필요
+
+   while(1) {
+      // buf로 사물함 번호 읽음
+      if (readLine(connfd, buf, sizeof(buf)) <= 0) return;
+      idx = atoi(buf);
+      
+      // 사물함 번호 확인
+      if(idx < 0 || idx > header.numOfLockers) {
+         char msg[100];
+         sprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (1 ~ %d)\n", header.numOfLockers);
+         sendMsg(connfd, msg);
+         continue;
+      }
+      // 파일에서 사물함 읽음
+      readRecord(fd, idx, &record);
+      if(record.status > 0) {
+         sendMsg(connfd, "이미 사용 중인 사물함입니다.\n");
+         continue;
+      }
+      break;
+   }
+   
+   // 사물함 등록 가능함을 알림
+   sendMsg(connfd, ACK);
+
+   // 사물함 등록을 위해 내용물 입력 받음
+   if (readLine(connfd, content, sizeof(content)) <= 0) return;
+
+   while(1) {
+      // 패스워드 입력 받음
+      if (readLine(connfd, password, sizeof(password)) <= 0) return;
+      // 패스워드 자릿수 확인
+      if(strlen(password) == 0 || strlen(password) > PW_LEN) {
+         char msg[100];
+         sprintf(msg, sizeof(msg), "비밀번호를 다시 입력해주세요. (1 ~ %d)\n", PW_LEN);
+         sendMSG(connfd, msg);
+         continue;
+      }
+      break;
+   }
+   sendMSG(connfd, ACK);
+
+   // 파일에 사물함 내용 저장
+   record.status = 1;
+   strcpy(record.password, password);
+   strncpy(record.content, content, CONTENT_LEN - 1);
+   record.content[CONTENT_LEN - 1] = '\0';
+
+   sendMSG(connfd, ACK);
+}
+
+void openLocker(int connfd, int fd) {
+   int idx;
+   struct locker record;
+   char buf[BUF_SIZE], pw[BUF_SIZE], content[BUF_SIZE];
+
+   // 사용 중인 사물함 열기
+   while(1) {
+      // buf로 사물함 번호 읽음
+      if (readLine(connfd, buf, sizeof(buf)) <= 0) return;
+      idx = atoi(buf);
+      
+      // 사물함 번호 확인
+      if(idx < 0 || idx > header.numOfLockers) {
+         char msg[100];
+         sprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (1 ~ %d)\n", header.numOfLockers);
+         sendMsg(connfd, msg);
+         continue;
+      }
+      // 파일에서 사물함 읽음
+      readRecord(fd, idx, &record);
+      if(record.status == 0) {
+         sendMsg(connfd, "비어 있는 사물함입니다.\n");
+         continue;
+      }
+      break;
+   }
+   sendMSG(connfd, ACK);
+
+   while(1) {
+      if (readLine(connfd, pw, sizeof(pw)) <= 0 ) return;
+      if (strcmp(pw, record.password) == 0) break;      
+      sendMsg(connfd, "비밀번호가 틀렸습니다.\n");
+   }
+   sendMsg(connfd, ACK);
+
+   // 내용물 보냄
+   sendMsg(connfd, record.content);
+
+   // 새 내용물로 저장
+   if (readLine(connfd, content, sizeof(content)) <= 0 ) return;
+   strncpy(record.content, content, CONTENT_LEN - 1);
+   record.content[CONTENT_LEN - 1] = '\0';
+   writeRecord(fd, idx, &record);
+   sendMsg(connfd, "내용물이 변경되었습니다.\n");
+}
+
+// 클라이언트로부터 메세지를 읽는 함수, buf에 메세지를 담음
+int readLine(int connfd, char *buf, int size)
+{
+   int i = 0;
+   int count = 0;
+   char c;
+
+   // flag = 파일이 읽은 바이트 수
+   while (count = read(connfd, &c, 1) > 0 ) {
+   if (c == '\0') break;
+   // size = buf size or content size or password size
+   if (i < size - 1) {
+      buf[i++] = c;
+   }
+   }
+   buf[i] = '\0';
+   // 성공적으로 읽었다면 0보다 큼
+   return count > 0;
+}
+
+// 파일에서 idx 사물함 열기
+int readRecord(int fd, int idx, struct locker *record) {
+   lseek(fd, recordPos(idx), SEEK_SET);
+   // read로 파일에서 사물함 크기만큼 정상적으로 읽어왔다면 1 리턴, or 0 리턴
+   return read(fd, (char *) record, sizeof(struct locker)) == sizeof(struct locker);
+}
+
+int writeRecord(int fd, int idx, struct locker *record) {
+   lseek(fd, recordPos(idx), SEEK_SET);
+   // write로 파일에서 사물함 크기만큼 정상적으로 작성했다면 1 리턴, or 0 리턴
+   return write(fd, (char *) record, sizeof(struct locker)) == sizeof(struct locker);
+}
+
+// 클라이언트에 메세지 전송
+void sendMsg(int connfd, const char *msg) {
+   write(connfd, msg, strlen(msg) + 1); // '\0'까지 포함
+}

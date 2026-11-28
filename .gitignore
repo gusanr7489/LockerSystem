@@ -1,0 +1,7 @@
+# build outputs
+fclient
+fserver
+*.o
+*.out
+.DS_Store
+.vscode/
