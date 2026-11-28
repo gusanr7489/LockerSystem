@@ -1,5 +1,7 @@
 #include <stdio.h>
-#include <signal.h>
+#include <string.h>
+#include <unistd.h>
+#include <stdlib.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -55,7 +57,7 @@
       }
 
       // 메뉴 코드 전송
-      sprintf(buf, "%d", menu);
+      snprintf(buf, sizeof(buf), "%d", menu);
       sendMsg(clientFd, buf);
 
       switch (menu) {
@@ -95,8 +97,76 @@ void registerLocker(int connfd) {
       printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
       input("사물함 번호를 다시 입력하세요: ", buf, sizeof(buf));
    }
+
+   input("넣을 내용물: ", buf, sizeof(buf));
+   sendMsg(connfd, buf);
+
+   // 비밀번호 설정, ACK 줄 때까지 반복, or N이나 n 입력
+   input("설정할 비밀번호: ", buf, sizeof(buf));
+   while (1) {
+      sendMsg(connfd, buf);
+      if (isBack(buf)) {
+         printf("메뉴로 돌아갑니다.\n");
+         return;
+      }
+      recvMsg(connfd, msg);
+      if (strcmp(msg, ACK) == 0) break;
+      // 비밀번호 설정 실패
+      printf("%s", msg);              
+      printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
+      input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
+   }
+
+   recvMsg(connfd, msg);
+   if (strcmp(msg, ACK) == 0) {
+      printf("사물함 등록이 완료되었습니다.\n");
+      return;
+   }
 }
 
+// 3. 사물함 열기
+void openLocker(int connfd) {
+   char buf[BUF_SIZE], msg[BUF_SIZE];
+
+   input("열고 싶은 사물함 번호를 입력하세요: ", buf, sizeof(buf));
+    while (1) {
+      sendMsg(connfd, buf);
+      if (isBack(buf)) {
+         printf("메뉴로 돌아갑니다.\n");
+         return;
+      }
+      recvMsg(connfd, msg);
+      if (strcmp(msg, ACK) == 0) break;
+      printf("%s", msg);              /* 없는 번호, 빈 사물함 */
+      printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
+      input("사물함 번호를 다시 입력하세요: ", buf, sizeof(buf));
+   }
+
+   input("비밀번호: ", buf, sizeof(buf));
+   while (1) {
+      sendMsg(connfd, buf);
+      if (isBack(buf)) {
+         printf("메뉴로 돌아갑니다.\n");
+         return;
+      }
+      recvMsg(connfd, msg);
+      if (strcmp(msg, ACK) == 0) break;
+      printf("%s", msg);              /* 비밀번호 틀림 */
+      printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
+      input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
+   }
+
+   recvMsg(connfd, msg);                   /* 내용물 */
+   printf("사물함이 열렸습니다.\n  내용물: %s\n", msg);
+
+   input("새 내용물 (그대로 두려면 Enter): ", buf, sizeof(buf));
+   sendMsg(connfd, buf);
+   recvMsg(connfd, msg);                   /* 변경 결과 */
+   printf("%s", msg);
+}
+
+
+// 메세지 읽는 함수
 void recvMsg(int connfd, char* buf) {
    int flag = readLine(connfd, buf, BUF_SIZE);
    if(flag <= 0) {
@@ -105,6 +175,7 @@ void recvMsg(int connfd, char* buf) {
    }
 }
 
+// 메세지 보내는 함수
 void sendMsg(int connfd, char* buf) {
    write(connfd, buf, strlen(buf) + 1);
 }

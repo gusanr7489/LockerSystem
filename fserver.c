@@ -170,9 +170,9 @@ void showLockers(int connfd, int fd) {
    // 파일에서 사물함 idx별로 읽음
    readRecord(fd, i, &record);
    if(record.status == 0) {
-      sprintf(line, sizeof(line), "[%3d번] 비어 있음\n", record.id); 
+      snprintf(line, sizeof(line), "[%3d번] 비어 있음\n", record.id); 
    } else {
-      sprintf(line, sizeof(line), "[%3d번] 사용 중\n", record.id); 
+      snprintf(line, sizeof(line), "[%3d번] 사용 중\n", record.id); 
    }
    strcat(list, line);
    }
@@ -185,19 +185,20 @@ void showLockers(int connfd, int fd) {
 void registerLocker(int connfd, int fd) {
    int idx;
    struct locker record;
-   char buf[BUF_SIZE], password[BUF_SIZE], content[BUF_SIZE];
+   char buf[BUF_SIZE], pw[BUF_SIZE], content[BUF_SIZE];
 
    // 잠금 필요
 
    while(1) {
       // buf로 사물함 번호 읽음
       if (readLine(connfd, buf, sizeof(buf)) <= 0) return;
+      if (isBack(buf)) return;
       idx = atoi(buf);
       
       // 사물함 번호 확인
       if(idx < 0 || idx > header.numOfLockers) {
          char msg[100];
-         sprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (1 ~ %d)\n", header.numOfLockers);
+         snprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (1 ~ %d)\n", header.numOfLockers);
          sendMsg(connfd, msg);
          continue;
       }
@@ -218,25 +219,26 @@ void registerLocker(int connfd, int fd) {
 
    while(1) {
       // 패스워드 입력 받음
-      if (readLine(connfd, password, sizeof(password)) <= 0) return;
+      if (readLine(connfd, pw, sizeof(pw)) <= 0) return;
+      if (isBack(pw)) return;
       // 패스워드 자릿수 확인
-      if(strlen(password) == 0 || strlen(password) > PW_LEN) {
+      if(strlen(pw) == 0 || strlen(pw) > PW_LEN) {
          char msg[100];
-         sprintf(msg, sizeof(msg), "비밀번호를 다시 입력해주세요. (1 ~ %d)\n", PW_LEN);
-         sendMSG(connfd, msg);
+         snprintf(msg, sizeof(msg), "비밀번호를 다시 입력해주세요. (1 ~ %d)\n", PW_LEN);
+         sendMsg(connfd, msg);
          continue;
       }
       break;
    }
-   sendMSG(connfd, ACK);
+   sendMsg(connfd, ACK);
 
    // 파일에 사물함 내용 저장
    record.status = 1;
-   strcpy(record.password, password);
+   strcpy(record.password, pw);
    strncpy(record.content, content, CONTENT_LEN - 1);
    record.content[CONTENT_LEN - 1] = '\0';
 
-   sendMSG(connfd, ACK);
+   sendMsg(connfd, ACK);
 }
 
 void openLocker(int connfd, int fd) {
@@ -248,12 +250,13 @@ void openLocker(int connfd, int fd) {
    while(1) {
       // buf로 사물함 번호 읽음
       if (readLine(connfd, buf, sizeof(buf)) <= 0) return;
+      if (isBack(buf)) return;
       idx = atoi(buf);
       
       // 사물함 번호 확인
       if(idx < 0 || idx > header.numOfLockers) {
          char msg[100];
-         sprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (1 ~ %d)\n", header.numOfLockers);
+         snprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (1 ~ %d)\n", header.numOfLockers);
          sendMsg(connfd, msg);
          continue;
       }
@@ -265,10 +268,12 @@ void openLocker(int connfd, int fd) {
       }
       break;
    }
-   sendMSG(connfd, ACK);
+   sendMsg(connfd, ACK);
 
+   // 비밀번호 받기
    while(1) {
       if (readLine(connfd, pw, sizeof(pw)) <= 0 ) return;
+      if (isBack(pw)) return;
       if (strcmp(pw, record.password) == 0) break;      
       sendMsg(connfd, "비밀번호가 틀렸습니다.\n");
    }
@@ -321,4 +326,9 @@ int writeRecord(int fd, int idx, struct locker *record) {
 // 클라이언트에 메세지 전송
 void sendMsg(int connfd, const char *msg) {
    write(connfd, msg, strlen(msg) + 1); // '\0'까지 포함
+}
+
+int isBack(char *buf) {
+   // buf가 N이거나 n이면 1 리턴
+   return strcmp(buf, "N") == 0 || strcmp(buf, "n") == 0;
 }
