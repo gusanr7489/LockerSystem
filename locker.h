@@ -23,3 +23,10 @@ struct header {
     int numOfLockers;
     int pwLen;
 };
+
+struct flock {
+    short I_type;
+    off_t I_start;
+    short I_whence;
+    off_t I_len;
+}
