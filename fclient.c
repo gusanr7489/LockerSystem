@@ -8,8 +8,22 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <locker.h>
+#include <signal.h>
 #define DEFAULT_PROTOCOL 0
 #define MAXLINE 100
+
+int timer = 30; //비밀번호 틀릴시 잠금 걸리는 시간
+//비밀번호 틀릴시 타이머
+void alarmHandler(){
+   timer -= 10;
+   if (timer > 0) {
+      printf("%d초 후 잠금 해제", timer);
+      alarm(10);
+   }
+   else {
+      printf("잠금 해제")
+   }
+}
 
  /* 사물함 클라이언트 프로그램 */
  int main (int argc, char* argv[])
@@ -152,6 +166,11 @@ void openLocker(int connfd) {
       recvMsg(connfd, msg);
       if (strcmp(msg, ACK) == 0) break;
       printf("%s", msg);              /* 비밀번호 틀림 */
+
+      printf("비밀번호가 일치하지 않아 30초간 입력이 잠금됩니다.\n");
+      signal(SIGALRM, alarmHandler);
+      alarm(10);
+
       printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
       input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
    }
