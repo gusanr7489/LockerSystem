@@ -15,13 +15,15 @@
 int timer = 30; //비밀번호 틀릴시 잠금 걸리는 시간
 //비밀번호 틀릴시 타이머
 void alarmHandler(){
-   timer -= 10;
+   timer -= 5; //5초마다 남은 잠금시간 출력
    if (timer > 0) {
-      printf("%d초 후 잠금 해제", timer);
-      alarm(10);
+      printf("%d초 후 잠금 해제\n", timer);
+      fflush(stdout);
+      alarm(5);
    }
    else {
-      printf("잠금 해제")
+      printf("잠금이 해제되었습니다.\n");
+      fflush(stdout);
    }
 }
 
@@ -168,8 +170,14 @@ void openLocker(int connfd) {
       printf("%s", msg);              /* 비밀번호 틀림 */
 
       printf("비밀번호가 일치하지 않아 30초간 입력이 잠금됩니다.\n");
+      fflush(stdout);
+
       signal(SIGALRM, alarmHandler);
-      alarm(10);
+      alarm(5);
+
+      while(timer > 0){
+         pause();
+      }
 
       printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
       input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
