@@ -7,8 +7,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
-#include <locker.h>
-#include <signal.h>
+#include "locker.h"
 #define DEFAULT_PROTOCOL 0
 #define MAXLINE 100
 

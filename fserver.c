@@ -164,10 +164,10 @@ void showLockers(int connfd, int fd) {
    char list[BUF_SIZE], line[100];
    
    // 읽기 잠금
-   lock.I_type = F_RDLCK;
-   lock.I_start = 0;
-   lock.I_whence = SEEK_SET;
-   lock.I_len = 0;
+   lock.l_type = F_RDLCK;
+   lock.l_start = 0;
+   lock.l_whence = SEEK_SET;
+   lock.l_len = 0;
 
    fcntl(fd, F_SETLKW, &lock);
 
@@ -238,10 +238,10 @@ void registerLocker(int connfd, int fd) {
    
    //쓰기 잠금
 
-   lock.I_type = F_WRLCK;
-   lock.I_start = sizeof(struct header) + idx * sizeof(struct locker);
-   lock.I_whence = SEEK_SET;
-   lock.I_len = sizeof(struct locker);
+   lock.l_type = F_WRLCK;
+   lock.l_start = sizeof(struct header) + idx * sizeof(struct locker);
+   lock.l_whence = SEEK_SET;
+   lock.l_len = sizeof(struct locker);
    
    fcntl(fd, F_SETLKW, &lock);
    
@@ -254,7 +254,7 @@ void registerLocker(int connfd, int fd) {
    record.content[CONTENT_LEN - 1] = '\0';
    writeRecord(fd, idx, &record);
 
-   lock.I_type = F_UNLCK; //잠금해제
+   lock.l_type = F_UNLCK; //잠금해제
    fcntl(fd, F_SETLKW, &lock);
 
    sendMsg(connfd, ACK);
@@ -306,10 +306,10 @@ void openLocker(int connfd, int fd) {
    if (readLine(connfd, content, sizeof(content)) <= 0 ) return;
 
    //쓰기 잠금
-   lock.I_type = F_WRLCK;
-   lock.I_start = sizeof(struct header) + idx * sizeof(struct locker);
-   lock.I_whence = SEEK_SET;
-   lock.I_len = sizeof(struct locker);
+   lock.l_type = F_WRLCK;
+   lock.l_start = sizeof(struct header) + idx * sizeof(struct locker);
+   lock.l_whence = SEEK_SET;
+   lock.l_len = sizeof(struct locker);
    
    fcntl(fd, F_SETLKW, &lock);
 
@@ -322,7 +322,7 @@ void openLocker(int connfd, int fd) {
    record.content[CONTENT_LEN - 1] = '\0';
    writeRecord(fd, idx, &record);
 
-   lock.I_type = F_UNLCK; //잠금해제
+   lock.l_type = F_UNLCK; //잠금해제
    fcntl(fd, F_SETLKW, &lock);
 
    sendMsg(connfd, "내용물이 변경되었습니다.\n");
