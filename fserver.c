@@ -85,7 +85,7 @@ struct flock lock;
    }  // while
  }  // main
 
-// 기존 파일이면 헤더를 읽고 사물함 개수 읽음
+// 기존 파일이면 파일 맨 앞에 저장된 헤더를 읽고 사물함 개수를 파악함
 // 새 파일이면 사물함 개수를 입력 받아 빈 사물함을 파일로 저장
 void initLockerFile(void) {
     int fd, size;
@@ -130,7 +130,7 @@ void initLockerFile(void) {
    printf("서버: 사물함 파일 %s 생성 (사물함 %d개)\n", dbFile, header.numOfLockers);
 };
 
-// 서버의 자식프로세서와 클라이언트 통신
+// server 자식 프로세스 <-> client 통신
 void session(int connfd) {
    int fd;
    char buf[BUF_SIZE];
@@ -155,8 +155,6 @@ void session(int connfd) {
    return;
 };
 
-
-
 // MENU_VIEW: 1 , 사물함 현황 보여줌
 void showLockers(int connfd, int fd) {
    struct locker record;
@@ -177,18 +175,22 @@ void showLockers(int connfd, int fd) {
    // 파일에서 사물함 idx별로 읽음
    readRecord(fd, i, &record);
    if(record.status == 0) {
-      snprintf(line, sizeof(line), "[%3d번] 비어 있음\n", record.id); 
+      snprintf(line, sizeof(line), "[%d번] 비어 있음\n", record.id); 
    } else {
-      snprintf(line, sizeof(line), "[%3d번] 사용 중\n", record.id); 
+      snprintf(line, sizeof(line), "[%d번] 사용 중\n", record.id); 
    }
    strcat(list, line);
    }
    strcat(list, "---------------------------------\n");
 
+   lock.l_type = F_UNLCK; //잠금해제
+   fcntl(fd, F_SETLKW, &lock);
+
    // 클라이언트에 전송
    sendMsg(connfd, list);
 }
 
+// MENU_VIEW: 1 , 사물함 현황 보여줌
 void registerLocker(int connfd, int fd) {
    int idx;
    struct locker record;
@@ -315,6 +317,8 @@ void openLocker(int connfd, int fd) {
 
    // 빈 입력(Enter)이면 기존 내용물 유지
    if (strlen(content) == 0) {
+      lock.l_type = F_UNLCK; //잠금해제
+      fcntl(fd, F_SETLKW, &lock);
       sendMsg(connfd, "내용물을 그대로 유지합니다.\n");
       return;
    }
@@ -335,7 +339,7 @@ int readLine(int connfd, char *buf, int size) {
    char c;
 
    // flag = 파일이 읽은 바이트 수
-   while (count = read(connfd, &c, 1) > 0 ) {
+   while ((count = read(connfd, &c, 1)) > 0 ) {
    if (c == '\0') break;
    // size = buf size or content size or password size
    if (i < size - 1) {

@@ -1,15 +1,24 @@
-#include <stdio.h>
-#include <string.h>
-#include <unistd.h>
-#include <stdlib.h>
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <netdb.h>
+#include <stdio.h>       
+#include <stdlib.h>       
+#include <string.h>     
+#include <strings.h>    
+#include <unistd.h>     
+#include <sys/socket.h>  
+#include <netinet/in.h>  
+#include <arpa/inet.h>   
+#include <signal.h>
 #include "locker.h"
 #define DEFAULT_PROTOCOL 0
 #define MAXLINE 100
+
+void viewLockers(int fd);
+void registerLocker(int connfd);
+void openLocker(int connfd);
+void input(const char *s, char *buf, int size);
+void recvMsg(int connfd, char* buf);
+void sendMsg(int connfd, char* buf);
+int readLine(int connfd, char *buf, int size);
+int isBack(char *buf);
 
 int timer = 30; //비밀번호 틀릴시 잠금 걸리는 시간
 //비밀번호 틀릴시 타이머
@@ -143,7 +152,7 @@ void registerLocker(int connfd) {
 void openLocker(int connfd) {
    char buf[BUF_SIZE], msg[BUF_SIZE];
 
-   input("열고 싶은 사물함 번호를 입력하세요: ", buf, sizeof(buf));
+   input("\n열고 싶은 사물함 번호를 입력하세요: ", buf, sizeof(buf));
     while (1) {
       sendMsg(connfd, buf);
       if (isBack(buf)) {
@@ -171,6 +180,7 @@ void openLocker(int connfd) {
       printf("비밀번호가 일치하지 않아 30초간 입력이 잠금됩니다.\n");
       fflush(stdout);
 
+      timer = 30; //잠금 시간 초기화
       signal(SIGALRM, alarmHandler);
       alarm(5);
 
@@ -191,6 +201,22 @@ void openLocker(int connfd) {
    printf("%s", msg);
 }
 
+// 키보드 한 줄 입력
+void input(const char *s, char *buf, int size) {
+   int len;
+   printf("%s", s);
+   fflush(stdout);
+   if (fgets(buf, size, stdin) == NULL) {      /* Ctrl+D */
+      printf("\n입력이 끝나 종료합니다.\n");
+      exit(0);
+   }
+
+   // fgets는 '\n'도 포함함. '\0'으로 바꿈
+   len = strlen(buf);
+   if (len > 0 && buf[len - 1] == '\n'){
+      buf[len - 1] = '\0';      
+   }
+}
 
 // 메세지 읽는 함수
 void recvMsg(int connfd, char* buf) {
@@ -207,14 +233,13 @@ void sendMsg(int connfd, char* buf) {
 }
 
 // 클라이언트로부터 메세지를 읽는 함수, buf에 메세지를 담음
-int readLine(int connfd, char *buf, int size)
-{
+int readLine(int connfd, char *buf, int size) {
    int i = 0;
    int count = 0;
    char c;
 
    // flag = 파일이 읽은 바이트 수
-   while (count = read(connfd, &c, 1) > 0 ) {
+   while ( (count = read(connfd, &c, 1)) > 0 ) {
    if (c == '\0') break;
    // size = buf size or content size or password size
    if (i < size - 1) {

@@ -13,8 +13,8 @@ TCP 소켓 기반 **사물함 관리 시스템**입니다. 서버는 사물함 �
 ## 빌드
 
 ```bash
-gcc -I. -o fserver fserver.c
-gcc -I. -o fclient fclient.c
+gcc -o fserver fserver.c
+gcc -o fclient fclient.c
 ```
 
 ## 실행
