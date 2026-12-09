@@ -7,6 +7,7 @@
 #include <netinet/in.h>  
 #include <arpa/inet.h>   
 #include <signal.h>
+#include <termios.h>
 #include "locker.h"
 #define DEFAULT_PROTOCOL 0
 #define MAXLINE 100
@@ -187,6 +188,8 @@ void openLocker(int connfd) {
       while(timer > 0){
          pause();
       }
+
+      tcflush(STDIN_FILENO, TCIFLUSH);//30초간 입력된 버퍼 비우기
 
       printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
       input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
