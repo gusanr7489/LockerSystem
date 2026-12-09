@@ -161,7 +161,8 @@ void openLocker(int connfd) {
       }
       recvMsg(connfd, msg);
       if (strcmp(msg, ACK) == 0) break;
-      printf("%s", msg);              /* 없는 번호, 빈 사물함 */
+      // 없는 번호, 빈 사물함
+      printf("%s", msg);              
       printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
       input("사물함 번호를 다시 입력하세요: ", buf, sizeof(buf));
    }
@@ -175,7 +176,8 @@ void openLocker(int connfd) {
       }
       recvMsg(connfd, msg);
       if (strcmp(msg, ACK) == 0) break;
-      printf("%s", msg);              /* 비밀번호 틀림 */
+      // 비밀번호 틀림
+      printf("%s", msg);              
 
       printf("비밀번호가 일치하지 않아 30초간 입력이 잠금됩니다.\n");
       fflush(stdout);
@@ -191,14 +193,37 @@ void openLocker(int connfd) {
       printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
       input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
    }
-
-   recvMsg(connfd, msg);                   /* 내용물 */
+   // 내용물
+   recvMsg(connfd, msg);                   
    printf("사물함이 열렸습니다.\n  내용물: %s\n", msg);
 
    input("새 내용물 (그대로 두려면 Enter): ", buf, sizeof(buf));
    sendMsg(connfd, buf);
-   recvMsg(connfd, msg);                   /* 변경 결과 */
+   // 변경 결과
+   recvMsg(connfd, msg);       
    printf("%s", msg);
+   
+   // 비밀번호 변경 여부 
+   input("비밀번호를 변경하시겠습니까?(Y/N) ", buf, sizeof(buf));
+   sendMsg(connfd, buf);
+   if (strcmp(buf, "Y") != 0 && strcmp(buf, "y") != 0) return;   // 변경 안 함
+
+   // 새 비밀번호: ACK 받을 때까지 반복, N 입력 시 취소
+   input("새 비밀번호: ", buf, sizeof(buf));
+   while (1) {
+      sendMsg(connfd, buf);
+      if (isBack(buf)) {
+         printf("비밀번호 변경을 취소했습니다.\n");
+         return;
+      }
+      recvMsg(connfd, msg);
+      if (strcmp(msg, ACK) == 0) break;
+      // 비밀번호 형식 오류
+      printf("%s", msg);
+      printf("취소하려면 N을 누르세요.\n");
+      input("새 비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
+   }
+   printf("비밀번호가 변경되었습니다.\n");
 }
 
 // 키보드 한 줄 입력
@@ -206,7 +231,7 @@ void input(const char *s, char *buf, int size) {
    int len;
    printf("%s", s);
    fflush(stdout);
-   if (fgets(buf, size, stdin) == NULL) {      /* Ctrl+D */
+   if (fgets(buf, size, stdin) == NULL) {      
       printf("\n입력이 끝나 종료합니다.\n");
       exit(0);
    }

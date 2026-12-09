@@ -22,6 +22,7 @@ int readRecord(int fd, int idx, struct locker *record);
 int writeRecord(int fd, int idx, struct locker *record);
 void sendMsg(int connfd, const char *msg);
 int isBack(char *buf);
+int setPassword(int connfd, struct locker *record);
 
 // 사물함 파일 이름
 char* dbFile = DB_FILE;
@@ -225,19 +226,8 @@ void registerLocker(int connfd, int fd) {
    // 사물함 등록을 위해 내용물 입력 받음
    if (readLine(connfd, content, sizeof(content)) <= 0) return;
 
-   while(1) {
-      // 패스워드 입력 받음
-      if (readLine(connfd, pw, sizeof(pw)) <= 0) return;
-      if (isBack(pw)) return;
-      // 패스워드 자릿수 확인
-      if(strlen(pw) == 0 || strlen(pw) >= PW_LEN) {
-         char msg[100];
-         snprintf(msg, sizeof(msg), "비밀번호를 다시 입력해주세요. (1 ~ %d)\n", PW_LEN);
-         sendMsg(connfd, msg);
-         continue;
-      }
-      break;
-   }
+   // 비밀번호 설정 (성공 시 record.password에 저장되고 ACK 전송됨)
+   if (setPassword(connfd, &record) < 0) return;
    
    //쓰기 잠금
 
@@ -247,12 +237,9 @@ void registerLocker(int connfd, int fd) {
    lock.l_len = sizeof(struct locker);
    
    fcntl(fd, F_SETLKW, &lock);
-   
-   sendMsg(connfd, ACK);
 
    // 파일에 사물함 내용 저장
    record.status = 1;
-   strcpy(record.password, pw);
    strncpy(record.content, content, CONTENT_LEN - 1);
    record.content[CONTENT_LEN - 1] = '\0';
    writeRecord(fd, idx, &record);
@@ -301,7 +288,6 @@ void openLocker(int connfd, int fd) {
       sendMsg(connfd, "비밀번호가 틀렸습니다.\n");
    }
    sendMsg(connfd, ACK);
-   //잠금해제
 
    // 내용물 보냄
    sendMsg(connfd, record.content);
@@ -309,29 +295,45 @@ void openLocker(int connfd, int fd) {
    // 새 내용물로 저장
    if (readLine(connfd, content, sizeof(content)) <= 0 ) return;
 
+   if (strlen(content) == 0) {
+      // 빈 입력(Enter)이면 기존 내용물 유지
+      sendMsg(connfd, "내용물을 그대로 유지합니다.\n");
+   } else {
+      strncpy(record.content, content, CONTENT_LEN - 1);
+      record.content[CONTENT_LEN - 1] = '\0';
+
+      //쓰기 잠금
+      lock.l_type = F_WRLCK;
+      lock.l_start = sizeof(struct header) + idx * sizeof(struct locker);
+      lock.l_whence = SEEK_SET;
+      lock.l_len = sizeof(struct locker);
+      fcntl(fd, F_SETLKW, &lock);
+
+      writeRecord(fd, idx, &record);
+
+      lock.l_type = F_UNLCK; //잠금해제
+      fcntl(fd, F_SETLKW, &lock);
+      sendMsg(connfd, "내용물이 변경되었습니다.\n");
+   }
+
+   // 비밀번호 변경 여부 확인 (Y/y일 때만 변경, 그 외는 아무것도 보내지 않음)
+   if (readLine(connfd, buf, sizeof(buf)) <= 0) return;
+   if (strcmp(buf, "Y") != 0 && strcmp(buf, "y") != 0) return;
+
+   // 새 비밀번호 설정 (N 입력 또는 연결 끊기면 -1 리턴)
+   if (setPassword(connfd, &record) < 0) return;
+
    //쓰기 잠금
    lock.l_type = F_WRLCK;
    lock.l_start = sizeof(struct header) + idx * sizeof(struct locker);
    lock.l_whence = SEEK_SET;
    lock.l_len = sizeof(struct locker);
-   
    fcntl(fd, F_SETLKW, &lock);
 
-   // 빈 입력(Enter)이면 기존 내용물 유지
-   if (strlen(content) == 0) {
-      lock.l_type = F_UNLCK; //잠금해제
-      fcntl(fd, F_SETLKW, &lock);
-      sendMsg(connfd, "내용물을 그대로 유지합니다.\n");
-      return;
-   }
-   strncpy(record.content, content, CONTENT_LEN - 1);
-   record.content[CONTENT_LEN - 1] = '\0';
    writeRecord(fd, idx, &record);
 
    lock.l_type = F_UNLCK; //잠금해제
    fcntl(fd, F_SETLKW, &lock);
-
-   sendMsg(connfd, "내용물이 변경되었습니다.\n");
 }
 
 // 클라이언트로부터 메세지를 읽는 함수, buf에 메세지를 담음
@@ -351,6 +353,30 @@ int readLine(int connfd, char *buf, int size) {
    buf[i] = '\0';
    // 성공적으로 읽었다면 0보다 큼
    return count > 0;
+}
+
+// 비밀번호 설정 및 변경
+// 성공: record->password에 복사, 클라이언트에 ACK 전송, 0 리턴
+// 실패: N 입력 또는 연결 끊김, -1 리턴
+int setPassword(int connfd, struct locker *record) {
+   char pw[BUF_SIZE];
+
+   while(1) {
+      // 패스워드 입력 받음
+      if (readLine(connfd, pw, sizeof(pw)) <= 0) return -1;
+      if (isBack(pw)) return -1;
+      // 패스워드 자릿수 확인 ('\0' 자리 포함 PW_LEN 미만)
+      if(strlen(pw) == 0 || strlen(pw) >= PW_LEN) {
+         char msg[100];
+         snprintf(msg, sizeof(msg), "비밀번호를 다시 입력해주세요. (1 ~ %d자)\n", PW_LEN - 1);
+         sendMsg(connfd, msg);
+         continue;
+      }
+      break;
+   }
+   strcpy(record->password, pw);
+   sendMsg(connfd, ACK);
+   return 0;
 }
 
 // 파일에서 idx 사물함 열기
