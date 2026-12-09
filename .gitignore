@@ -5,3 +5,6 @@ fserver
 *.out
 .DS_Store
 .vscode/
+
+# runtime data
+lockerDB

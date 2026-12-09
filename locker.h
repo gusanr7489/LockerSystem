@@ -23,3 +23,4 @@ struct header {
     int numOfLockers;
     int pwLen;
 };
+
