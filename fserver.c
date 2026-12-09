@@ -104,6 +104,11 @@ void initLockerFile(void) {
          fprintf(stderr, "%s: 사물함 파일 형식이 올바르지 않습니다.\n", dbFile);
          exit(1);
       }
+      if (header.pwLen < 1 || header.pwLen > PW_LEN - 1) {
+         fprintf(stderr, "%s: 비밀번호 길이 설정이 올바르지 않습니다.\n", dbFile);
+         exit(1);
+      }
+
       printf("기존 사물함 파일 %s 사용 (사물함 %d개)\n", dbFile, header.numOfLockers);
       close(fd);
       return;
@@ -115,6 +120,14 @@ void initLockerFile(void) {
         scanf("%d", &header.numOfLockers);
         if (header.numOfLockers >= 1 && header.numOfLockers <= MAX_LOCKERS) break;
         printf("1~%d 사이로 입력하세요.\n", MAX_LOCKERS);
+    }
+
+   // 새 파일 : 비밀번호 최대 길이 입력
+    while (1) {
+      printf("비밀번호 최대 길이 입력 (1 ~ %d): ", PW_LEN - 1);
+      scanf("%d", &header.pwLen);
+      if (header.pwLen >= 1 && header.pwLen < PW_LEN ) break;
+      printf("1~%d 사이로 입력하세요.\n", PW_LEN - 1);
     }
 
     // 입력받은 개수만큼 동적 할당 
@@ -366,9 +379,9 @@ int setPassword(int connfd, struct locker *record) {
       if (readLine(connfd, pw, sizeof(pw)) <= 0) return -1;
       if (isBack(pw)) return -1;
       // 패스워드 자릿수 확인 ('\0' 자리 포함 PW_LEN 미만)
-      if(strlen(pw) == 0 || strlen(pw) >= PW_LEN) {
+      if(strlen(pw) == 0 || strlen(pw) > header.pwLen) {
          char msg[100];
-         snprintf(msg, sizeof(msg), "비밀번호를 다시 입력해주세요. (1 ~ %d자)\n", PW_LEN - 1);
+         snprintf(msg, sizeof(msg), "비밀번호를 다시 입력해주세요. (1 ~ %d자)\n", header.pwLen - 1);
          sendMsg(connfd, msg);
          continue;
       }
