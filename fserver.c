@@ -75,6 +75,7 @@ struct flock lock;
      printf("서버: %s (%s) %d에 연결됨\n",
              hp->h_name, haddrp, clientaddr.sin_port);
 
+      fflush(stdout);
       if (fork ( ) == 0) {
          // 클라이언트 처리
          session(connfd);
@@ -175,9 +176,9 @@ void showLockers(int connfd, int fd) {
    // 파일에서 사물함 idx별로 읽음
    readRecord(fd, i, &record);
    if(record.status == 0) {
-      snprintf(line, sizeof(line), "[%d번] 비어 있음\n", record.id); 
+      sprintf(line, "[%d번] 비어 있음\n", record.id); 
    } else {
-      snprintf(line, sizeof(line), "[%d번] 사용 중\n", record.id); 
+      sprintf(line, "[%d번] 사용 중\n", record.id); 
    }
    strcat(list, line);
    }
@@ -190,7 +191,7 @@ void showLockers(int connfd, int fd) {
    sendMsg(connfd, list);
 }
 
-// MENU_VIEW: 1 , 사물함 현황 보여줌
+// MENU_REGISTER: 2 , 사물함 등록
 void registerLocker(int connfd, int fd) {
    int idx;
    struct locker record;
@@ -229,7 +230,7 @@ void registerLocker(int connfd, int fd) {
       if (readLine(connfd, pw, sizeof(pw)) <= 0) return;
       if (isBack(pw)) return;
       // 패스워드 자릿수 확인
-      if(strlen(pw) == 0 || strlen(pw) > PW_LEN) {
+      if(strlen(pw) == 0 || strlen(pw) >= PW_LEN) {
          char msg[100];
          snprintf(msg, sizeof(msg), "비밀번호를 다시 입력해주세요. (1 ~ %d)\n", PW_LEN);
          sendMsg(connfd, msg);
@@ -262,6 +263,7 @@ void registerLocker(int connfd, int fd) {
    sendMsg(connfd, ACK);
 }
 
+// MENU_OPEN: 3 , 사물함 열기, 내용물 수정
 void openLocker(int connfd, int fd) {
    int idx;
    struct locker record;
