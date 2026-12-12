@@ -132,12 +132,14 @@ void registerLocker(int connfd) {
       while(1){
       input("설정할 비밀번호: ", buf, sizeof(buf));
       if (isBack(buf)){
+         sendMsg(connfd, buf);      // 서버에도 취소를 알림
          printf("메뉴로 돌아갑니다.\n");
          return;
       }
       strcpy(pw1, buf);
       input("설정할 비밀번호 확인: ", buf, sizeof(buf));
       if (isBack(buf)){
+         sendMsg(connfd, buf);      // 서버에도 취소를 알림
          printf("메뉴로 돌아갑니다.\n");
          return;
       }
