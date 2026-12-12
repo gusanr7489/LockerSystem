@@ -14,7 +14,7 @@
 
 struct locker {
     int id;
-    int status; // oepn: 0, lock: 1, approved = 2
+    int status; // oepn: 0, lock: 1
     char content[CONTENT_LEN];
     char password[PW_LEN];
 };
@@ -23,4 +23,3 @@ struct header {
     int numOfLockers;
     int pwLen;
 };
-
