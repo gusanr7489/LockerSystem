@@ -8,8 +8,6 @@
 #include <arpa/inet.h>   
 #include <signal.h>
 #include "locker.h"
-#define DEFAULT_PROTOCOL 0
-#define MAXLINE 100
 
 void viewLockers(int fd);
 void registerLocker(int connfd);
@@ -17,7 +15,6 @@ void openLocker(int connfd);
 void input(const char *s, char *buf, int size);
 void recvMsg(int connfd, char* buf);
 void sendMsg(int connfd, char* buf);
-int readLine(int connfd, char *buf, int size);
 int isBack(char *buf);
 
 int timer = 30; //비밀번호 틀릴시 잠금 걸리는 시간
@@ -35,7 +32,7 @@ void alarmHandler(){
    }
 }
 
- /* 사물함 클라이언트 프로그램 */
+ // 사물함 클라이언트 프로그램 
  int main (int argc, char* argv[])
  {
    int clientFd, port, result, menu;
@@ -243,10 +240,23 @@ void input(const char *s, char *buf, int size) {
    }
 }
 
-// 메세지 읽는 함수
+// 메세지 읽는 함수: '\0'이 나올 때까지 한 글자씩 읽어 buf에 담음
+// 서버와 연결이 끊기면 프로그램 종료
 void recvMsg(int connfd, char* buf) {
-   int flag = readLine(connfd, buf, BUF_SIZE);
-   if(flag <= 0) {
+   int i = 0;
+   int count = 0;
+   char c;
+
+   // count = read가 읽은 바이트 수
+   while ( (count = read(connfd, &c, 1)) > 0 ) {
+      if (c == '\0') break;
+      if (i < BUF_SIZE - 1) {
+         buf[i++] = c;
+      }
+   }
+   buf[i] = '\0';
+
+   if (count <= 0) {
       printf("서버와의 연결이 끊어졌습니다.\n");
       exit(1);
    }
@@ -255,25 +265,6 @@ void recvMsg(int connfd, char* buf) {
 // 메세지 보내는 함수
 void sendMsg(int connfd, char* buf) {
    write(connfd, buf, strlen(buf) + 1);
-}
-
-// 클라이언트로부터 메세지를 읽는 함수, buf에 메세지를 담음
-int readLine(int connfd, char *buf, int size) {
-   int i = 0;
-   int count = 0;
-   char c;
-
-   // flag = 파일이 읽은 바이트 수
-   while ( (count = read(connfd, &c, 1)) > 0 ) {
-   if (c == '\0') break;
-   // size = buf size or content size or password size
-   if (i < size - 1) {
-      buf[i++] = c;
-   }
-   }
-   buf[i] = '\0';
-   // 성공적으로 읽었다면 0보다 큼
-   return count > 0;
 }
 
 int isBack(char *buf) {

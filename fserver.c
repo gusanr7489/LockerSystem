@@ -10,16 +10,15 @@
 #include <arpa/inet.h>    
 #include <netdb.h>        
 #include "locker.h"
-#define DEFAULT_PROTOCOL 0
 
 void initLockerFile();
 void session(int connfd);
 void showLockers(int connfd, int fd);
 void registerLocker(int connfd, int fd);
 void openLocker(int connfd, int fd);
-int readLine(int connfd, char *buf, int size);
-int readRecord(int fd, int idx, struct locker *record);
-int writeRecord(int fd, int idx, struct locker *record);
+int recvMsg(int connfd, char *buf, int size);
+void readRecord(int fd, int idx, struct locker *record);
+void writeRecord(int fd, int idx, struct locker *record);
 void sendMsg(int connfd, const char *msg);
 int isBack(char *buf);
 int setPassword(int connfd, struct locker *record);
@@ -30,7 +29,7 @@ char* dbFile = DB_FILE;
 struct header header;
 struct flock lock;
 
- /* 파일 서버 프로그램 */
+ // 파일 서버 프로그램 
  int main (int argc, char* argv[])
  {
    int listenfd, connfd, port, clientlen;
@@ -90,7 +89,7 @@ struct flock lock;
 // 기존 파일이면 파일 맨 앞에 저장된 헤더를 읽고 사물함 개수를 파악함
 // 새 파일이면 사물함 개수를 입력 받아 빈 사물함을 파일로 저장
 void initLockerFile(void) {
-    int fd, size;
+    int fd;
     struct locker *lockers;
 
     if ((fd = open(dbFile, O_RDWR | O_CREAT, 0600)) == -1) {
@@ -130,10 +129,10 @@ void initLockerFile(void) {
       printf("1~%d 사이로 입력하세요.\n", PW_LEN - 1);
     }
 
-    // 입력받은 개수만큼 동적 할당 
-    lockers = (struct locker *) calloc(header.numOfLockers, sizeof(struct locker));
-    for (int i = 0; i < header.numOfLockers; i++)
-        lockers[i].id = i;
+   // 입력받은 개수만큼 동적 할당 
+   lockers = (struct locker *) calloc(header.numOfLockers, sizeof(struct locker));
+   for (int i = 0; i < header.numOfLockers; i++)
+      lockers[i].id = i;
 
    // 초기화 사물함 파일에 기록
    lseek(fd, 0, SEEK_SET);
@@ -157,7 +156,7 @@ void session(int connfd) {
    }
 
    // 클라이언트가 메뉴 코드를 보내면 그에 맞게 처리
-   while (readLine(connfd, buf, sizeof(buf))) {
+   while (recvMsg(connfd, buf, sizeof(buf))) {
       switch (atoi(buf)) {
       case MENU_VIEW:     showLockers(connfd, fd);    break;
       case MENU_REGISTER: registerLocker(connfd, fd); break;
@@ -213,7 +212,7 @@ void registerLocker(int connfd, int fd) {
 
    while(1) {
       // buf로 사물함 번호 읽음
-      if (readLine(connfd, buf, sizeof(buf)) <= 0) return;
+      if (recvMsg(connfd, buf, sizeof(buf)) <= 0) return;
       if (isBack(buf)) return;
       idx = atoi(buf);
       
@@ -237,7 +236,7 @@ void registerLocker(int connfd, int fd) {
    sendMsg(connfd, ACK);
 
    // 사물함 등록을 위해 내용물 입력 받음
-   if (readLine(connfd, content, sizeof(content)) <= 0) return;
+   if (recvMsg(connfd, content, sizeof(content)) <= 0) return;
 
    // 비밀번호 설정 (성공 시 record.password에 저장되고 ACK 전송됨)
    if (setPassword(connfd, &record) < 0) return;
@@ -272,7 +271,7 @@ void openLocker(int connfd, int fd) {
    // 사용 중인 사물함 열기
    while(1) {
       // buf로 사물함 번호 읽음
-      if (readLine(connfd, buf, sizeof(buf)) <= 0) return;
+      if (recvMsg(connfd, buf, sizeof(buf)) <= 0) return;
       if (isBack(buf)) return;
       idx = atoi(buf);
       
@@ -295,7 +294,7 @@ void openLocker(int connfd, int fd) {
 
    // 비밀번호 받기
    while(1) {
-      if (readLine(connfd, pw, sizeof(pw)) <= 0 ) return;
+      if (recvMsg(connfd, pw, sizeof(pw)) <= 0 ) return;
       if (isBack(pw)) return;
       if (strcmp(pw, record.password) == 0) break;      
       sendMsg(connfd, "비밀번호가 틀렸습니다.\n");
@@ -306,7 +305,7 @@ void openLocker(int connfd, int fd) {
    sendMsg(connfd, record.content);
 
    // 새 내용물로 저장
-   if (readLine(connfd, content, sizeof(content)) <= 0 ) return;
+   if (recvMsg(connfd, content, sizeof(content)) <= 0 ) return;
 
    if (strlen(content) == 0) {
       // 빈 입력(Enter)이면 기존 내용물 유지
@@ -330,7 +329,7 @@ void openLocker(int connfd, int fd) {
    }
 
    // 비밀번호 변경 여부 확인 (Y/y일 때만 변경, 그 외는 아무것도 보내지 않음)
-   if (readLine(connfd, buf, sizeof(buf)) <= 0) return;
+   if (recvMsg(connfd, buf, sizeof(buf)) <= 0) return;
    if (strcmp(buf, "Y") != 0 && strcmp(buf, "y") != 0) return;
 
    // 새 비밀번호 설정 (N 입력 또는 연결 끊기면 -1 리턴)
@@ -350,7 +349,7 @@ void openLocker(int connfd, int fd) {
 }
 
 // 클라이언트로부터 메세지를 읽는 함수, buf에 메세지를 담음
-int readLine(int connfd, char *buf, int size) {
+int recvMsg(int connfd, char *buf, int size) {
    int i = 0;
    int count = 0;
    char c;
@@ -376,12 +375,12 @@ int setPassword(int connfd, struct locker *record) {
 
    while(1) {
       // 패스워드 입력 받음
-      if (readLine(connfd, pw, sizeof(pw)) <= 0) return -1;
+      if (recvMsg(connfd, pw, sizeof(pw)) <= 0) return -1;
       if (isBack(pw)) return -1;
       // 패스워드 자릿수 확인 ('\0' 자리 포함 PW_LEN 미만)
       if(strlen(pw) == 0 || strlen(pw) > header.pwLen) {
          char msg[100];
-         snprintf(msg, sizeof(msg), "비밀번호를 다시 입력해주세요. (1 ~ %d자)\n", header.pwLen - 1);
+         snprintf(msg, sizeof(msg), "\n비밀번호 설정 오류 (1 ~ %d자)\n", header.pwLen - 1);
          sendMsg(connfd, msg);
          continue;
       }
@@ -393,16 +392,16 @@ int setPassword(int connfd, struct locker *record) {
 }
 
 // 파일에서 idx 사물함 열기
-int readRecord(int fd, int idx, struct locker *record) {
+void readRecord(int fd, int idx, struct locker *record) {
+   // idx번 사물함 위치로 이동해서 사물함 하나만큼 읽음
    lseek(fd, sizeof(struct header) + idx * sizeof(struct locker), SEEK_SET);
-   // read로 파일에서 사물함 크기만큼 정상적으로 읽어왔다면 1 리턴, or 0 리턴
-   return read(fd, (char *) record, sizeof(struct locker)) == sizeof(struct locker);
+   read(fd, record, sizeof(struct locker));
 }
 
-int writeRecord(int fd, int idx, struct locker *record) {
+void writeRecord(int fd, int idx, struct locker *record) {
+   // idx번 사물함 위치로 이동해서 사물함 하나만큼 씀
    lseek(fd, sizeof(struct header) + idx * sizeof(struct locker), SEEK_SET);
-   // write로 파일에서 사물함 크기만큼 정상적으로 작성했다면 1 리턴, or 0 리턴
-   return write(fd, (char *) record, sizeof(struct locker)) == sizeof(struct locker);
+   write(fd, record, sizeof(struct locker));
 }
 
 // 클라이언트에 메세지 전송
