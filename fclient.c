@@ -7,6 +7,7 @@
 #include <netinet/in.h>  
 #include <arpa/inet.h>   
 #include <signal.h>
+#include <termios.h>
 #include "locker.h"
 #define DEFAULT_PROTOCOL 0
 #define MAXLINE 100
@@ -126,26 +127,39 @@ void registerLocker(int connfd) {
    sendMsg(connfd, buf);
 
    // 비밀번호 설정, ACK 줄 때까지 반복, or N이나 n 입력
-   input("설정할 비밀번호: ", buf, sizeof(buf));
-   while (1) {
-      sendMsg(connfd, buf);
-      if (isBack(buf)) {
+   char pw1[BUF_SIZE], pw2[BUF_SIZE];
+   while(1){
+      while(1){
+      input("설정할 비밀번호: ", buf, sizeof(buf));
+      if (isBack(buf)){
+         sendMsg(connfd, buf);      // 서버에도 취소를 알림
          printf("메뉴로 돌아갑니다.\n");
          return;
       }
-      recvMsg(connfd, msg);
-      if (strcmp(msg, ACK) == 0) break;
-      // 비밀번호 설정 실패
-      printf("%s", msg);              
-      printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
-      input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
+      strcpy(pw1, buf);
+      input("설정할 비밀번호 확인: ", buf, sizeof(buf));
+      if (isBack(buf)){
+         sendMsg(connfd, buf);      // 서버에도 취소를 알림
+         printf("메뉴로 돌아갑니다.\n");
+         return;
+      }
+      strcpy(pw2, buf);
+      if (strcmp(pw1, pw2) == 0) break;
+      printf("비밀번호가 일치하지 않습니다. 다시 입력하세요.\n");
    }
+   sendMsg(connfd, pw1);
 
    recvMsg(connfd, msg);
-   if (strcmp(msg, ACK) == 0) {
-      printf("사물함 등록이 완료되었습니다.\n");
-      return;
+   if (strcmp(msg, ACK) == 0) break;
+   printf("%s", msg);
    }
+   recvMsg(connfd, msg);
+   
+if (strcmp(msg, ACK) == 0) {
+    printf("사물함 등록이 완료되었습니다.\n");
+    return;
+   }
+   
 }
 
 // 3. 사물함 열기
@@ -187,6 +201,8 @@ void openLocker(int connfd) {
       while(timer > 0){
          pause();
       }
+
+      tcflush(STDIN_FILENO, TCIFLUSH);//30초간 입력된 버퍼 비우기
 
       printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
       input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
