@@ -350,7 +350,7 @@ int checkLocker(int connfd, int fd, struct locker *record) {
 
    // 비밀번호 받기
    while(1) {
-      if (recvMsg(connfd, pw, sizeof(pw)) <= 0 ) return -1;
+      recvMsg(connfd, pw, sizeof(pw));
       if (isBack(pw)) return -1;
       if (strcmp(pw, record->password) == 0) break;      
       sendMsg(connfd, "비밀번호가 틀렸습니다.\n");

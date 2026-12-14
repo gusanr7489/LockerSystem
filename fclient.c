@@ -119,7 +119,7 @@ void registerLocker(int connfd) {
       }
       recvMsg(connfd, msg);
       if (strcmp(msg, ACK) == 0) break;
-      printf("%s", msg);              /* 없는 번호, 사용 중 */
+      printf("%s", msg);              
       printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
       input("사물함 번호를 다시 입력하세요: ", buf, sizeof(buf));
    }
@@ -168,7 +168,7 @@ void openLocker(int connfd) {
    char buf[BUF_SIZE], msg[BUF_SIZE];
 
    // 번호 · 비밀번호 확인 (틀리면 30초 잠금), N 입력 시 메뉴로
-   if (!enterLocker(connfd, "\n열고 싶은 사물함 번호를 입력하세요: ")) return;
+   if (enterLocker(connfd, "\n열고 싶은 사물함 번호를 입력하세요: ")) return;
 
    // 내용물
    recvMsg(connfd, msg);                   
@@ -208,7 +208,7 @@ void returnLocker(int connfd) {
    char buf[BUF_SIZE], msg[BUF_SIZE];
 
    // 번호 · 비밀번호 확인 (틀리면 30초 잠금), N 입력 시 메뉴로
-   if (!enterLocker(connfd, "\n반납할 사물함 번호를 입력하세요: ")) return;
+   if (enterLocker(connfd, "\n반납할 사물함 번호를 입력하세요: ")) return;
 
    // 내용물
    recvMsg(connfd, msg);
@@ -236,7 +236,7 @@ int enterLocker(int connfd, const char *prompt) {
       sendMsg(connfd, buf);
       if (isBack(buf)) {
          printf("메뉴로 돌아갑니다.\n");
-         return 0;
+         return 1;
       }
       recvMsg(connfd, msg);
       if (strcmp(msg, ACK) == 0) break;
@@ -247,34 +247,44 @@ int enterLocker(int connfd, const char *prompt) {
    }
 
    input("비밀번호: ", buf, sizeof(buf));
+   int count = 0;
    while (1) {
       sendMsg(connfd, buf);
       if (isBack(buf)) {
          printf("메뉴로 돌아갑니다.\n");
-         return 0;
+         return 1;
       }
       recvMsg(connfd, msg);
       if (strcmp(msg, ACK) == 0) break;
       // 비밀번호 틀림
-      printf("%s", msg);              
-
-      printf("비밀번호가 일치하지 않아 30초간 입력이 잠금됩니다.\n");
-      fflush(stdout);
-
-      timer = 30; //잠금 시간 초기화
-      signal(SIGALRM, alarmHandler);
-      alarm(5);
-
-      while(timer > 0){
-         pause();
+      printf("%s", msg);           
+      count++;   
+      
+      if(count < 5) {
+         printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
+         input("\n비밀번호를 다시 입력하세요: ", buf, sizeof(buf)); 
+         continue; 
       }
+      else {
+         printf("비밀번호가 일치하지 않아 30초간 입력이 잠금됩니다.\n");
+         fflush(stdout);
 
-      tcflush(STDIN_FILENO, TCIFLUSH);//30초간 입력된 버퍼 비우기
+         timer = 30; //잠금 시간 초기화
+         signal(SIGALRM, alarmHandler);
+         alarm(5);
 
-      printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
-      input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
+         while(timer > 0){
+            pause();
+         }
+         
+         //30초간 입력된 버퍼 비우기
+         tcflush(STDIN_FILENO, TCIFLUSH);
+
+         printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
+         input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf)); 
+      }
    }
-   return 1;
+   return 0;
 }
 
 // 키보드 한 줄 입력
