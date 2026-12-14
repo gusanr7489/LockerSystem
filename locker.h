@@ -9,7 +9,8 @@
 #define MENU_VIEW      1
 #define MENU_REGISTER  2
 #define MENU_OPEN      3
-#define MENU_EXIT      4
+#define MENU_RETURN    4
+#define MENU_EXIT      5
 #define ACK  "ACK" 
 
 struct locker {

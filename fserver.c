@@ -16,6 +16,8 @@ void session(int connfd);
 void showLockers(int connfd, int fd);
 void registerLocker(int connfd, int fd);
 void openLocker(int connfd, int fd);
+void returnLocker(int connfd, int fd);
+int checkLocker(int connfd, int fd, struct locker *record);
 int recvMsg(int connfd, char *buf, int size);
 void readRecord(int fd, int idx, struct locker *record);
 void writeRecord(int fd, int idx, struct locker *record);
@@ -161,6 +163,7 @@ void session(int connfd) {
       case MENU_VIEW:     showLockers(connfd, fd);    break;
       case MENU_REGISTER: registerLocker(connfd, fd); break;
       case MENU_OPEN:     openLocker(connfd, fd);     break;
+      case MENU_RETURN:   returnLocker(connfd, fd);   break;
       case MENU_EXIT:     close(fd);                  return;
       default:            break;  
       }
@@ -266,43 +269,10 @@ void registerLocker(int connfd, int fd) {
 void openLocker(int connfd, int fd) {
    int idx;
    struct locker record;
-   char buf[BUF_SIZE], pw[BUF_SIZE], content[BUF_SIZE];
+   char buf[BUF_SIZE], content[BUF_SIZE];
 
-   // 사용 중인 사물함 열기
-   while(1) {
-      // buf로 사물함 번호 읽음
-      if (recvMsg(connfd, buf, sizeof(buf)) <= 0) return;
-      if (isBack(buf)) return;
-      idx = atoi(buf);
-      
-      // 사물함 번호 확인
-      if(idx < 0 || idx >= header.numOfLockers) {
-         char msg[100];
-         snprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (0 ~ %d)\n", header.numOfLockers - 1);
-         sendMsg(connfd, msg);
-         continue;
-      }
-      // 파일에서 사물함 읽음
-      readRecord(fd, idx, &record);
-      if(record.status == 0) {
-         sendMsg(connfd, "비어 있는 사물함입니다.\n");
-         continue;
-      }
-      break;
-   }
-   sendMsg(connfd, ACK);
-
-   // 비밀번호 받기
-   while(1) {
-      if (recvMsg(connfd, pw, sizeof(pw)) <= 0 ) return;
-      if (isBack(pw)) return;
-      if (strcmp(pw, record.password) == 0) break;      
-      sendMsg(connfd, "비밀번호가 틀렸습니다.\n");
-   }
-   sendMsg(connfd, ACK);
-
-   // 내용물 보냄
-   sendMsg(connfd, record.content);
+   // 번호 · 비밀번호 확인 후 내용물 보냄 (취소 · 연결 끊김이면 -1)
+   if ((idx = checkLocker(connfd, fd, &record)) < 0) return;
 
    // 새 내용물로 저장
    if (recvMsg(connfd, content, sizeof(content)) <= 0 ) return;
@@ -346,6 +316,84 @@ void openLocker(int connfd, int fd) {
 
    lock.l_type = F_UNLCK; //잠금해제
    fcntl(fd, F_SETLKW, &lock);
+}
+
+// 사물함 열기 · 반납 공통: 번호 확인 → 비밀번호 확인 → 내용물 보냄
+// 성공하면 사물함 번호, N 입력 · 연결 끊김이면 -1 리턴
+int checkLocker(int connfd, int fd, struct locker *record) {
+   int idx;
+   char buf[BUF_SIZE], pw[BUF_SIZE];
+
+   // 사용 중인 사물함 열기
+   while(1) {
+      // buf로 사물함 번호 읽음
+      if (recvMsg(connfd, buf, sizeof(buf)) <= 0) return -1;
+      if (isBack(buf)) return -1;
+      idx = atoi(buf);
+      
+      // 사물함 번호 확인
+      if(idx < 0 || idx >= header.numOfLockers) {
+         char msg[100];
+         snprintf(msg, sizeof(msg), "없는 사물함 번호입니다. (0 ~ %d)\n", header.numOfLockers - 1);
+         sendMsg(connfd, msg);
+         continue;
+      }
+      // 파일에서 사물함 읽음
+      readRecord(fd, idx, record);
+      if(record->status == 0) {
+         sendMsg(connfd, "비어 있는 사물함입니다.\n");
+         continue;
+      }
+      break;
+   }
+   sendMsg(connfd, ACK);
+
+   // 비밀번호 받기
+   while(1) {
+      if (recvMsg(connfd, pw, sizeof(pw)) <= 0 ) return -1;
+      if (isBack(pw)) return -1;
+      if (strcmp(pw, record->password) == 0) break;      
+      sendMsg(connfd, "비밀번호가 틀렸습니다.\n");
+   }
+   sendMsg(connfd, ACK);
+
+   // 내용물 보냄
+   sendMsg(connfd, record->content);
+
+   return idx;
+}
+
+// MENU_RETURN: 4 , 사물함 반납 (비어 있는 상태로 되돌림)
+void returnLocker(int connfd, int fd) {
+   int idx;
+   struct locker record;
+   char buf[BUF_SIZE];
+
+   // 번호 · 비밀번호 확인 후 내용물 보냄
+   if ((idx = checkLocker(connfd, fd, &record)) < 0) return;
+
+   // 반납 여부 확인 (Y/y일 때만 반납, 그 외는 아무것도 보내지 않음)
+   if (recvMsg(connfd, buf, sizeof(buf)) <= 0) return;
+   if (strcmp(buf, "Y") != 0 && strcmp(buf, "y") != 0) return;
+
+   // 사물함 비우기
+   record.status = 0;
+   record.content[0] = '\0';
+   record.password[0] = '\0';
+
+   //쓰기 잠금
+   lock.l_type = F_WRLCK;
+   lock.l_start = sizeof(struct header) + idx * sizeof(struct locker);
+   lock.l_whence = SEEK_SET;
+   lock.l_len = sizeof(struct locker);
+   fcntl(fd, F_SETLKW, &lock);
+
+   writeRecord(fd, idx, &record);
+
+   lock.l_type = F_UNLCK; //잠금해제
+   fcntl(fd, F_SETLKW, &lock);
+
+   sendMsg(connfd, "사물함이 반납되었습니다.\n");
 }
 
 // 클라이언트로부터 메세지를 읽는 함수, buf에 메세지를 담음
