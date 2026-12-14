@@ -178,6 +178,8 @@ void openLocker(int connfd) {
       input("사물함 번호를 다시 입력하세요: ", buf, sizeof(buf));
    }
 
+   int count = 0; //비밀번호 입력 횟수
+
    input("비밀번호: ", buf, sizeof(buf));
    while (1) {
       sendMsg(connfd, buf);
@@ -189,21 +191,29 @@ void openLocker(int connfd) {
       if (strcmp(msg, ACK) == 0) break;
       printf("%s", msg);              /* 비밀번호 틀림 */
 
-      printf("비밀번호가 일치하지 않아 30초간 입력이 잠금됩니다.\n");
-      fflush(stdout);
+      count++;
 
-      timer = 30; //잠금 시간 초기화
-      signal(SIGALRM, alarmHandler);
-      alarm(5);
+      if (count < 5)
+      {
+         printf("비밀번호가 일치하지 않아 30초간 입력이 잠금됩니다.\n");
+         fflush(stdout);
+         continue;
+      }
+      else{
+         timer = 30; //잠금 시간 초기화
+         signal(SIGALRM, alarmHandler);
+         alarm(5);
+         
+         while(timer > 0){
+            pause();
+         }
 
-      while(timer > 0){
-         pause();
+         tcflush(STDIN_FILENO, TCIFLUSH);//30초간 입력된 버퍼 비우기
+         printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
+         input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
       }
 
-      tcflush(STDIN_FILENO, TCIFLUSH);//30초간 입력된 버퍼 비우기
-
-      printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
-      input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf));
+      
    }
 
    recvMsg(connfd, msg);                   /* 내용물 */
