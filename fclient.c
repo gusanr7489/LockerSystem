@@ -197,11 +197,13 @@ void openLocker(int connfd) {
 
       if (count < 5)
       {
-         printf("비밀번호가 일치하지 않아 30초간 입력이 잠금됩니다.\n");
+         printf("비밀번호가 일치하지 않습니다. %d번 더 틀리면 30초간 입력이 잠깁니다.\n", count);
          fflush(stdout);
+         input("비밀번호: ", buf, sizeof(buf));
          continue;
       }
       else{
+         printf("비밀번호가 5번 이상 틀려 30초간 잠금합니다.\n");
          timer = 30; //잠금 시간 초기화
          signal(SIGALRM, alarmHandler);
          alarm(5);
