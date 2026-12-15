@@ -167,7 +167,7 @@ if (strcmp(msg, ACK) == 0) {
 void openLocker(int connfd) {
    char buf[BUF_SIZE], msg[BUF_SIZE];
 
-   // 번호 · 비밀번호 확인 (틀리면 30초 잠금), N 입력 시 메뉴로
+   // 번호, 비밀번호 확인 (틀리면 30초 잠금), N 입력 시 메뉴로
    if (enterLocker(connfd, "\n열고 싶은 사물함 번호를 입력하세요: ")) return;
 
    // 내용물
@@ -207,7 +207,7 @@ void openLocker(int connfd) {
 void returnLocker(int connfd) {
    char buf[BUF_SIZE], msg[BUF_SIZE];
 
-   // 번호 · 비밀번호 확인 (틀리면 30초 잠금), N 입력 시 메뉴로
+   // 번호, 비밀번호 확인 (틀리면 30초 잠금), N 입력 시 메뉴로
    if (enterLocker(connfd, "\n반납할 사물함 번호를 입력하세요: ")) return;
 
    // 내용물
@@ -226,8 +226,8 @@ void returnLocker(int connfd) {
    printf("%s", msg);
 }
 
-// 사물함 열기 · 반납 공통: 번호 입력 → 비밀번호 입력 (틀리면 30초 잠금)
-// 성공하면 1, N 입력으로 취소하면 0 리턴
+// 사물함 열기, 반납 공통: 번호, 비밀번호 입력 (틀리면 30초 잠금)
+// 성공하면 0, N 입력으로 취소하면 1 리턴
 int enterLocker(int connfd, const char *prompt) {
    char buf[BUF_SIZE], msg[BUF_SIZE];
 
@@ -276,9 +276,8 @@ int enterLocker(int connfd, const char *prompt) {
          while(timer > 0){
             pause();
          }
-         
-         //30초간 입력된 버퍼 비우기
-         tcflush(STDIN_FILENO, TCIFLUSH);
+
+         tcflush(STDIN_FILENO, TCIFLUSH);//30초간 입력된 버퍼 비우기
 
          printf("처음 메뉴로 돌아가고 싶으면 N을 누르세요.\n");
          input("비밀번호를 다시 입력하세요: ", buf, sizeof(buf)); 
